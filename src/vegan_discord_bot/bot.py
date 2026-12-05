@@ -53,10 +53,18 @@ class VeganDiscordBot(commands.Bot):
             guild = discord.Object(id=self.settings.DISCORD_GUILD_ID)
             self.tree.copy_global_to(guild=guild)
             synced = await self.tree.sync(guild=guild)
-            log.info("Synchronized %d development-guild command(s)", len(synced))
+            log.info(
+                "Synchronized %d development-guild command(s): %s",
+                len(synced),
+                ", ".join(command.name for command in synced),
+            )
         else:
             synced = await self.tree.sync()
-            log.info("Synchronized %d global command(s)", len(synced))
+            log.info(
+                "Synchronized %d global command(s): %s",
+                len(synced),
+                ", ".join(command.name for command in synced),
+            )
 
     async def close(self) -> None:
         await self.api_client.aclose()
