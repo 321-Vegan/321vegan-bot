@@ -39,7 +39,9 @@ def main() -> None:
         return
 
     bot = create_bot(settings)
-    bot.run(settings.DISCORD_BOT_TOKEN.get_secret_value())
+    # Logging is set up above: without log_handler=None, discord.py adds its
+    # own handler and every line shows twice
+    bot.run(settings.DISCORD_BOT_TOKEN.get_secret_value(), log_handler=None)
 
 
 if __name__ == "__main__":

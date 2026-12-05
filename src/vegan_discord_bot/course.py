@@ -200,7 +200,7 @@ class CoursePublisher(commands.Cog):
         try:
             async with self._lock:
                 channel = await self._channel()
-                last = await self._last_post(channel)
+                last = await self._last_post(channel, repair=True)
                 if last is None or last.number is None or last.test != test:
                     return NOT_RUNNING
                 current = self._current_period(test)
@@ -240,7 +240,7 @@ class CoursePublisher(commands.Cog):
             if render_day(weeks, number, self.settings.S3_STORAGE_URL) is None:
                 return PublishResult.MISSING_DAY
             channel = await self._channel()
-            last = await self._last_post(channel)
+            last = await self._last_post(channel, repair=True)
             if last == LastPost(number, self._current_period(test), test):
                 return PublishResult.ALREADY_POSTED
             await self._post_day(channel, weeks, number, test=test)
@@ -290,6 +290,13 @@ class CoursePublisher(commands.Cog):
             log.exception("Course day %d half posted, removing it", number)
             await self._remove_day(starter, thread)
             raise
+        log.info(
+            "Course day %d: message %d, thread %d (%s)",
+            number,
+            starter.id,
+            thread.id,
+            thread.jump_url,
+        )
         return True
 
     async def _remove_day(
@@ -321,18 +328,29 @@ class CoursePublisher(commands.Cog):
             )
         return channel
 
-    async def _last_post(self, channel: discord.TextChannel) -> LastPost | None:
+    async def _last_post(
+        self,
+        channel: discord.TextChannel,
+        *,
+        repair: bool = False,
+    ) -> LastPost | None:
+        """With [repair] (under the lock: nothing being posted), a day left
+        without its thread (the bot stopped while posting it, an error
+        Discord didn't report) is removed, to be posted again whole."""
         async for message in channel.history(limit=LAST_POST_LOOKUP_LIMIT):
             if message.author.id != self.bot.user.id:
                 continue
             if message.content.startswith((CYCLE_END_MARKER, STOP_MARKER)):
                 return LastPost(None, self._period(message.created_at, False))
             number = parse_starter(message.content)
-            if number is not None:
-                test = is_test_starter(message.content)
-                return LastPost(
-                    number, self._period(message.created_at, test), test
-                )
+            if number is None:
+                continue
+            if repair and message.thread is None:
+                log.warning("Course day %d has no thread, posting it again", number)
+                await message.delete()
+                continue
+            test = is_test_starter(message.content)
+            return LastPost(number, self._period(message.created_at, test), test)
         return None
 
     def _is_course_post(self, message: discord.Message) -> bool:

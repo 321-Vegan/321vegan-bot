@@ -212,6 +212,20 @@ class PackTestCase(unittest.TestCase):
 
 
 class SplitTextTestCase(unittest.TestCase):
+    def test_counts_like_discord(self):
+        # 🐄 is one character in Python, two for Discord
+        text = "🐄" * 1500
+
+        pieces = split_text(text)
+
+        assert [len(piece) for piece in pieces] == [1000, 500]
+
+    def test_paragraphs_counted_like_discord(self):
+        text = "a" * 1999 + "\n\n" + "🐄"
+
+        assert split_text("🐄" + "a" * 1999) == ["🐄" + "a" * 1998, "a"]
+        assert split_text(text) == ["a" * 1999, "🐄"]
+
     def test_long_line_is_cut_anywhere(self):
         pieces = split_text("b" * (MESSAGE_LIMIT * 2 + 10))
 

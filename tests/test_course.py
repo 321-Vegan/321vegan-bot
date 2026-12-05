@@ -75,21 +75,29 @@ def weeks():
     ]
 
 
-def message(content, *, author=BOT_ID, on=TODAY - timedelta(days=1)):
+def message(content, *, author=BOT_ID, on=TODAY - timedelta(days=1), thread=None):
     return SimpleNamespace(
         author=SimpleNamespace(id=author),
         content=content,
         created_at=datetime.combine(on, time(7, 0), tzinfo=timezone.utc),
+        thread=thread,
+        delete=AsyncMock(),
     )
 
 
-def starter(number, **kwargs):
-    return message(f"{starter_marker(number)}3** 🌱\n## Titre", **kwargs)
+def starter(number, *, thread=True, **kwargs):
+    return message(
+        f"{starter_marker(number)}3** 🌱\n## Titre",
+        thread=SimpleNamespace(id=number) if thread else None,
+        **kwargs,
+    )
 
 
 def fake_channel(history=()):
-    thread = SimpleNamespace(send=AsyncMock())
-    posted = SimpleNamespace(create_thread=AsyncMock(return_value=thread))
+    thread = SimpleNamespace(
+        send=AsyncMock(), id=99, jump_url="https://discord.com/channels/1/99"
+    )
+    posted = SimpleNamespace(id=98, create_thread=AsyncMock(return_value=thread))
     channel = MagicMock(spec=discord.TextChannel)
     channel.send = AsyncMock(return_value=posted)
 
@@ -250,6 +258,27 @@ class HalfPostedDayTestCase(unittest.IsolatedAsyncioTestCase):
         posted.delete.assert_awaited_once_with()
 
 
+class RepairTestCase(unittest.IsolatedAsyncioTestCase):
+    async def test_a_day_left_without_thread_is_posted_again(self):
+        broken = starter(3, thread=False, on=TODAY)
+        channel, posted, _ = fake_channel(history=[broken, starter(2)])
+
+        assert await publisher(channel).publish_next(test=False) == 3
+
+        broken.delete.assert_awaited_once_with()
+        assert sent_texts(channel)[0].startswith(starter_marker(3))
+        posted.create_thread.assert_awaited_once()
+
+    async def test_the_start_check_does_not_delete_anything(self):
+        broken = starter(3, thread=False)
+        channel, _, _ = fake_channel(history=[broken])
+
+        last = await publisher(channel)._last_post(channel)
+
+        assert last.number == 3
+        broken.delete.assert_not_awaited()
+
+
 class PublishByHandTestCase(unittest.IsolatedAsyncioTestCase):
     async def test_starts_the_cycle(self):
         channel, _, _ = fake_channel()
@@ -281,7 +310,10 @@ class PublishByHandTestCase(unittest.IsolatedAsyncioTestCase):
 
 
 def trial_starter(number, seconds_ago):
-    item = message(f"{starter_marker(number)}3** 🌱 {TEST_TAG}\n## Titre")
+    item = message(
+        f"{starter_marker(number)}3** 🌱 {TEST_TAG}\n## Titre",
+        thread=SimpleNamespace(id=number),
+    )
     item.created_at = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
     return item
 

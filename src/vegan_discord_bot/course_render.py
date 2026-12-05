@@ -75,9 +75,12 @@ class Quiz:
     @property
     def fits_poll(self) -> bool:
         return (
-            len(self.question) <= POLL_QUESTION_LIMIT
+            discord_length(self.question) <= POLL_QUESTION_LIMIT
             and 2 <= len(self.choices) <= POLL_ANSWERS_MAX
-            and all(len(text) <= POLL_ANSWER_LIMIT for text, _ in self.choices)
+            and all(
+                discord_length(text) <= POLL_ANSWER_LIMIT
+                for text, _ in self.choices
+            )
         )
 
 
@@ -418,6 +421,20 @@ def day_parts(week: dict, day: dict, storage_url: str | None) -> list[Part]:
     return parts
 
 
+def discord_length(text: str) -> int:
+    """Length as Discord counts it, in UTF-16 units: some emojis count
+    twice, so a message of 2000 characters in Python can be refused."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _head(text: str, limit: int) -> str:
+    """The longest start of [text] within [limit]."""
+    head = text[:limit]
+    while discord_length(head) > limit:
+        head = head[:-1]
+    return head
+
+
 def split_text(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
     """[text] in pieces of at most [limit] characters, cut between
     paragraphs, else between lines, else anywhere."""
@@ -427,7 +444,7 @@ def split_text(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
     def add(chunk: str, separator: str) -> None:
         nonlocal current
         candidate = f"{current}{separator}{chunk}" if current else chunk
-        if len(candidate) <= limit:
+        if discord_length(candidate) <= limit:
             current = candidate
             return
         if current:
@@ -435,13 +452,14 @@ def split_text(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
         current = chunk
 
     for paragraph in text.split("\n\n"):
-        if len(paragraph) <= limit:
+        if discord_length(paragraph) <= limit:
             add(paragraph, "\n\n")
             continue
         for line in paragraph.split("\n"):
-            while len(line) > limit:
-                add(line[:limit], "\n")
-                line = line[limit:]
+            while discord_length(line) > limit:
+                head = _head(line, limit)
+                add(head, "\n")
+                line = line[len(head):]
             add(line, "\n")
     if current:
         pieces.append(current)
@@ -549,8 +567,8 @@ def render_day(
         "discuter ! 💬"
     )
     thread_name = f"{'🧪 ' if test else ''}Jour {number} · {title}"
-    if len(thread_name) > THREAD_NAME_LIMIT:
-        thread_name = thread_name[: THREAD_NAME_LIMIT - 1] + "…"
+    if discord_length(thread_name) > THREAD_NAME_LIMIT:
+        thread_name = _head(thread_name, THREAD_NAME_LIMIT - 1) + "…"
     return DayPost(
         number=number,
         total=total,
