@@ -14,18 +14,30 @@ Sync new commands with `make sync`
 
 ## Parcours 321 Vegan
 
-Each morning (`DISCORD_COURSE_POST_TIME`, 08:00 Europe/Paris by default) the
-bot posts the day of the course in `DISCORD_COURSE_CHANNEL_ID` (a text
-channel), opens a thread on it and posts the day's content in the thread,
-where people answer. Unset the channel to turn it off.
+The course runs in cycles in `DISCORD_COURSE_CHANNEL_ID` (a text channel;
+unset it to turn the course off). Each day: a message in the channel, a
+thread opened on it with the day's content, where people answer.
 
+- `/parcours-publier jour:<n>` (server managers) posts day n now and starts
+  the cycle: then each morning (`DISCORD_COURSE_POST_TIME`, 08:00
+  Europe/Paris by default) the next day. The morning after the last day, a
+  message ends the cycle; nothing more is posted until the command starts
+  the next one (`/parcours-publier jour:1`).
+- Tests: `/parcours-publier jour:<n> test:True` starts a test cycle, a day
+  every minute instead of each morning (same rules: one per minute, end
+  after the last day). Its messages are tagged "🧪 Test", so it goes on
+  after a restart; the morning loop ignores it.
+- `/parcours-arreter` stops the cycle with a pause message;
+  `supprimer:True` instead deletes the course's messages and threads (after
+  tests). Start again with `/parcours-publier jour:1`.
+- The bot keeps nothing: it reads its last course message in the channel
+  to know the next day, so a restart or a missed morning resumes where it
+  was (never two days the same day). Retried at +1 h, +2 h and +4 h if the
+  API or Discord fails.
 - Content: the app's, from `GET /veganuary-weeks/` (edited in the admin
-  tool). Day 1 is `opens_at` of `GET /veganuary-weeks/version`.
-- Quizzes are Discord polls (24 h), the answer under spoilers. The idée
-  reçue of the week's n-th day is the week's n-th.
+  tool). Quizzes are Discord polls (24 h), the answer under spoilers. The
+  idée reçue of the week's n-th day is the week's n-th.
 - Images are paths in the bucket: set `S3_STORAGE_URL` like the app's.
-- A day already in the channel is never posted again; started after the
-  posting time, the bot posts the day then.
-- `/parcours-publier jour:<n>` (server managers) posts a day by hand.
 - Bot permissions in the channel: send messages, create public threads,
-  send messages in threads, embed links, read message history, create polls.
+  send messages in threads, embed links, read message history, create
+  polls, manage threads (to delete them).

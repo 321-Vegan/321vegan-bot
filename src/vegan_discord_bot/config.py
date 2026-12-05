@@ -26,8 +26,7 @@ class Settings(BaseSettings):
     # channel), with a thread for the discussion. Disabled when unset.
     DISCORD_COURSE_CHANNEL_ID: int | None = None
     DISCORD_COURSE_POST_TIME: time = time(8, 0)
-    DISCORD_COURSE_TIMEZONE: str = "Europe/Paris"
-    # Address of the storage bucket, like the app's S3_STORAGE_URL: the
+    DISCORD_COURSE_TIMEZONE: str = "Europe/Paris"    # Address of the storage bucket, like the app's S3_STORAGE_URL: the
     # course's images are paths in it
     S3_STORAGE_URL: str | None = None
 

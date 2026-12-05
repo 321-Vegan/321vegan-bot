@@ -7,6 +7,7 @@ pages that download files) is left out, as are the types this version
 doesn't know.
 """
 
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
@@ -102,9 +103,45 @@ class DayPost:
 
 
 def starter_marker(number: int) -> str:
-    """First line of a day's message in the channel: how the bot knows a day
-    was already posted. Never change it during a course."""
+    """First line of a day's message in the channel: how the bot knows which
+    day it posted last (see `parse_starter`). Never change it while a cycle
+    runs."""
     return f"**{COURSE_NAME} · Jour {number}/"
+
+
+_STARTER = re.compile(rf"^\*\*{re.escape(COURSE_NAME)} · Jour (\d+)/")
+
+# First lines of the messages ending a cycle, after its last day or with
+# `/parcours-arreter`: nothing more is posted until `/parcours-publier`
+CYCLE_END_MARKER = f"🎉 **C'est la fin du {COURSE_NAME}**"
+STOP_MARKER = f"⏸️ **Pause · {COURSE_NAME}**"
+
+
+def stop_message() -> str:
+    return f"{STOP_MARKER}\nLe parcours fait une pause : il reprendra bientôt ici."
+
+
+# End of the first line of a test cycle's days: one a minute, not a morning
+TEST_TAG = "🧪 Test"
+
+
+def is_test_starter(content: str) -> bool:
+    return content.split("\n", 1)[0].endswith(TEST_TAG)
+
+
+def parse_starter(content: str) -> int | None:
+    """The day a message of the channel starts, None for another one."""
+    match = _STARTER.match(content)
+    return int(match.group(1)) if match else None
+
+
+def cycle_end_message(total: int) -> str:
+    return (
+        f"{CYCLE_END_MARKER}\n"
+        f"Les {total} jours du parcours sont terminés : merci à toutes celles "
+        "et ceux qui l'ont suivi ! 💚\n"
+        "Les fils restent ouverts pour continuer d'en discuter :) "
+    )
 
 
 def image_url(src: str | None, storage_url: str | None) -> str | None:
@@ -490,7 +527,10 @@ def render_day(
     weeks: list[dict],
     number: int,
     storage_url: str | None,
+    *,
+    test: bool = False,
 ) -> DayPost | None:
+    """With [test], the day of a test cycle (see `is_test_starter`)."""
     found = find_day(weeks, number)
     if found is None:
         return None
@@ -498,14 +538,17 @@ def render_day(
     total = total_days(weeks)
     title = day_title(week, day)
     emoji = DAY_EMOJIS.get(day.get("icon") or "", "🌱")
-    lines = [f"{starter_marker(number)}{total}** {emoji}", f"## {title}"]
+    first_line = f"{starter_marker(number)}{total}** {emoji}"
+    if test:
+        first_line += f" {TEST_TAG}"
+    lines = [first_line, f"## {title}"]
     if week.get("title"):
         lines.append(f"-# Semaine {week.get('number')} · {week['title']}")
     lines.append(
         "Le contenu du jour est dans le fil : lisez-le, puis venez en "
         "discuter ! 💬"
     )
-    thread_name = f"Jour {number} · {title}"
+    thread_name = f"{'🧪 ' if test else ''}Jour {number} · {title}"
     if len(thread_name) > THREAD_NAME_LIMIT:
         thread_name = thread_name[: THREAD_NAME_LIMIT - 1] + "…"
     return DayPost(
