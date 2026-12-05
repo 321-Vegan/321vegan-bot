@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from urllib.parse import quote
 
 import httpx
@@ -125,6 +125,23 @@ class VeganApiClient:
             },
         )
         return self._parse_checking(response)
+
+    async def fetch_course(self) -> tuple[date | None, list[dict]]:
+        """The Parcours 321 Vegan, as the app downloads it: the day it opens
+        (`opens_at`, day 1) and each week's JSON, in order."""
+        version = await self._authenticated_request("GET", "/veganuary-weeks/version")
+        weeks = await self._authenticated_request("GET", "/veganuary-weeks/")
+        try:
+            opens_at = version.json().get("opens_at")
+            contents = [
+                week["content"]
+                for week in sorted(weeks.json(), key=lambda week: week["number"])
+            ]
+            return (date.fromisoformat(opens_at) if opens_at else None), contents
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise VeganApiError(
+                "Réponse du parcours invalide reçue de l'API."
+            ) from error
 
     async def _authenticate(
         self,

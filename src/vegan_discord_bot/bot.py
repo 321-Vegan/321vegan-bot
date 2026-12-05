@@ -6,6 +6,7 @@ from discord.ext import commands
 from vegan_discord_bot.api_client import VeganApiClient
 from vegan_discord_bot.commands import ProductValidationCommands
 from vegan_discord_bot.config import Settings
+from vegan_discord_bot.course import CoursePublisher
 
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,16 @@ class VeganDiscordBot(commands.Bot):
                 api_client=self.api_client,
             )
         )
+        if self.settings.DISCORD_COURSE_CHANNEL_ID is not None:
+            await self.add_cog(
+                CoursePublisher(
+                    bot=self,
+                    settings=self.settings,
+                    api_client=self.api_client,
+                )
+            )
+        else:
+            log.info("Course channel not set: the course isn't posted")
         if not self.settings.DISCORD_SYNC_COMMANDS:
             log.info("Discord command synchronization is disabled")
             return
