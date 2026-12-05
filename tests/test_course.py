@@ -224,6 +224,32 @@ class PublishNextTestCase(unittest.IsolatedAsyncioTestCase):
         assert await course.publish_next(test=False) is None
 
 
+class HalfPostedDayTestCase(unittest.IsolatedAsyncioTestCase):
+    async def test_a_day_without_its_thread_is_removed_to_be_posted_again(self):
+        channel, posted, _ = fake_channel(history=[starter(2)])
+        posted.delete = AsyncMock()
+        posted.create_thread.side_effect = discord.HTTPException(
+            SimpleNamespace(status=500, reason="Server Error"), "boom"
+        )
+
+        assert await publisher(channel).publish_next(test=False) is None
+
+        posted.delete.assert_awaited_once_with()
+
+    async def test_a_day_with_half_its_content_is_removed_with_its_thread(self):
+        channel, posted, thread = fake_channel(history=[starter(2)])
+        posted.delete = AsyncMock()
+        thread.delete = AsyncMock()
+        thread.send.side_effect = [None, discord.HTTPException(
+            SimpleNamespace(status=500, reason="Server Error"), "boom"
+        )]
+
+        assert await publisher(channel).publish_next(test=False) is None
+
+        thread.delete.assert_awaited_once_with()
+        posted.delete.assert_awaited_once_with()
+
+
 class PublishByHandTestCase(unittest.IsolatedAsyncioTestCase):
     async def test_starts_the_cycle(self):
         channel, _, _ = fake_channel()

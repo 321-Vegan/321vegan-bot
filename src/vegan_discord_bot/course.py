@@ -265,24 +265,45 @@ class CoursePublisher(commands.Cog):
             embed=_image_embed(post.starter_image) if post.starter_image else None,
             allowed_mentions=no_mentions,
         )
-        thread = await starter.create_thread(
-            name=post.thread_name,
-            auto_archive_duration=THREAD_ARCHIVE_MINUTES,
-        )
-        for message in post.messages:
-            if message.poll is not None:
-                await thread.send(poll=_poll(message))
-                continue
-            await thread.send(
-                message.content,
-                embed=(
-                    _image_embed(message.image.url, message.image.caption)
-                    if message.image
-                    else None
-                ),
-                allowed_mentions=no_mentions,
+        thread = None
+        try:
+            thread = await starter.create_thread(
+                name=post.thread_name,
+                auto_archive_duration=THREAD_ARCHIVE_MINUTES,
             )
+            for message in post.messages:
+                if message.poll is not None:
+                    await thread.send(poll=_poll(message))
+                    continue
+                await thread.send(
+                    message.content,
+                    embed=(
+                        _image_embed(message.image.url, message.image.caption)
+                        if message.image
+                        else None
+                    ),
+                    allowed_mentions=no_mentions,
+                )
+        except Exception:
+            # Half a day would count as posted: removed, the next try posts
+            # it whole
+            log.exception("Course day %d half posted, removing it", number)
+            await self._remove_day(starter, thread)
+            raise
         return True
+
+    async def _remove_day(
+        self,
+        starter: discord.Message,
+        thread: discord.Thread | None,
+    ) -> None:
+        for item in (thread, starter):
+            if item is None:
+                continue
+            try:
+                await item.delete()
+            except discord.HTTPException:
+                log.exception("Couldn't remove a half-posted course day")
 
     async def _channel(self) -> discord.TextChannel:
         channel_id = self.settings.DISCORD_COURSE_CHANNEL_ID
