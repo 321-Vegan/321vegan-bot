@@ -16,10 +16,10 @@ from vegan_discord_bot.messages import (
 )
 from vegan_discord_bot.models import (
     CheckingStatus,
-    NonVeganReason,
     ProductResponse,
     ProductState,
     ProductStatus,
+    non_vegan_reason_description,
 )
 
 
@@ -67,7 +67,7 @@ class ValidationConfirmationView(discord.ui.View):
         invoker_id: int,
         contributor_mention: str,
         capture: discord.Attachment,
-        non_vegan_reason: NonVeganReason | None = None,
+        non_vegan_reason: str | None = None,
         timeout: float = 180,
         retry_delay: float = 0.5,
     ) -> None:
@@ -80,7 +80,7 @@ class ValidationConfirmationView(discord.ui.View):
         self.capture = capture
         self.non_vegan_reason = non_vegan_reason
         self.problem_description = (
-            non_vegan_reason.brand_response_description
+            non_vegan_reason_description(non_vegan_reason)
             if non_vegan_reason is not None
             else None
         )

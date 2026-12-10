@@ -34,6 +34,13 @@ class NonVeganReason(StrEnum):
         return f"{self.value} (réponse de la marque)"
 
 
+def non_vegan_reason_description(reason: str) -> str:
+    try:
+        return NonVeganReason(reason).brand_response_description
+    except ValueError:
+        return f"{reason} (réponse de la marque)"
+
+
 class ProductState(StrEnum):
     CREATED = "CREATED"
     NEED_CONTACT = "NEED_CONTACT"

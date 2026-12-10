@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -9,9 +10,17 @@ from vegan_discord_bot.api_client import VeganApiNotFoundError
 from vegan_discord_bot.commands import (
     ProductValidationCommands,
     brand_response_embed,
+    raison_autocomplete,
 )
 from vegan_discord_bot.config import Settings
-from vegan_discord_bot.models import NonVeganReason, ProductStatus
+from vegan_discord_bot.models import (
+    CheckingResponse,
+    CheckingStatus,
+    NonVeganReason,
+    ProductResponse,
+    ProductState,
+    ProductStatus,
+)
 
 
 def command_context(api):
@@ -52,9 +61,21 @@ class ProductValidationCommandsTestCase(unittest.IsolatedAsyncioTestCase):
         assert parameters["capture"].type is discord.AppCommandOptionType.attachment
         assert "réponse de la marque" in parameters["capture"].description
         assert parameters["raison"].required is False
-        assert {choice.value for choice in parameters["raison"].choices} == {
+        assert parameters["raison"].type is discord.AppCommandOptionType.string
+        assert not parameters["raison"].choices
+        assert parameters["raison"].autocomplete is not None
+
+    async def test_raison_autocomplete_suggests_known_reasons(self):
+        all_suggestions = await raison_autocomplete(None, "")
+        assert {choice.value for choice in all_suggestions} == {
             reason.value for reason in NonVeganReason
         }
+
+        partial_suggestions = await raison_autocomplete(None, "arôme")
+        assert [choice.value for choice in partial_suggestions] == [
+            NonVeganReason.FLAVORS.value,
+            NonVeganReason.NATURAL_FLAVORS.value,
+        ]
 
     async def test_non_vegan_result_requires_a_reason(self):
         api = SimpleNamespace(fetch_product=AsyncMock())
@@ -124,3 +145,36 @@ class ProductValidationCommandsTestCase(unittest.IsolatedAsyncioTestCase):
         kwargs = interaction.edit_original_response.await_args.kwargs
         assert "Aucun produit trouvé" in kwargs["content"]
         assert kwargs["view"] is None
+
+    async def test_free_text_non_vegan_reason_builds_confirmation(self):
+        preview = ProductResponse(
+            id=12,
+            ean="0123456789012",
+            name="Biscuits",
+            status=ProductStatus.MAYBE_VEGAN,
+            state=ProductState.WAITING_BRAND_REPLY,
+            checkings=[
+                CheckingResponse(
+                    id=42,
+                    requested_on=datetime(2026, 8, 3),
+                    status=CheckingStatus.PENDING,
+                )
+            ],
+            updated_at=datetime(2026, 8, 4),
+        )
+        api = SimpleNamespace(fetch_product=AsyncMock(return_value=preview))
+        command, interaction = command_context(api)
+
+        await command.handle_validate_product(
+            interaction,
+            ean="0123456789012",
+            proposed_status=ProductStatus.NON_VEGAN,
+            capture=SimpleNamespace(url="https://cdn.discordapp.com/capture.png"),
+            non_vegan_reason="Suif de boeuf",
+        )
+
+        api.fetch_product.assert_awaited_once_with("0123456789012")
+        kwargs = interaction.edit_original_response.await_args.kwargs
+        view = kwargs["view"]
+        assert view.problem_description == "Suif de boeuf (réponse de la marque)"
+        assert "Suif de boeuf (réponse de la marque)" in kwargs["content"]

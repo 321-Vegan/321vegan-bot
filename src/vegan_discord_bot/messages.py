@@ -1,9 +1,9 @@
 from vegan_discord_bot.labels import state_label, status_label
 from vegan_discord_bot.models import (
-    NonVeganReason,
     ProductResponse,
     ProductState,
     ProductStatus,
+    non_vegan_reason_description,
 )
 
 
@@ -15,11 +15,11 @@ def confirmation_message(
     preview: ProductResponse,
     proposed_status: ProductStatus,
     contributor_mention: str,
-    non_vegan_reason: NonVeganReason | None = None,
+    non_vegan_reason: str | None = None,
 ) -> str:
     reason_line = (
         "Raison non végane : "
-        f"**{non_vegan_reason.brand_response_description}**\n"
+        f"**{non_vegan_reason_description(non_vegan_reason)}**\n"
         if non_vegan_reason is not None
         else ""
     )
@@ -43,11 +43,11 @@ def processing_message(
     preview: ProductResponse,
     proposed_status: ProductStatus,
     contributor_mention: str,
-    non_vegan_reason: NonVeganReason | None = None,
+    non_vegan_reason: str | None = None,
 ) -> str:
     reason_line = (
         "\nRaison non végane : "
-        f"**{non_vegan_reason.brand_response_description}**"
+        f"**{non_vegan_reason_description(non_vegan_reason)}**"
         if non_vegan_reason is not None
         else ""
     )

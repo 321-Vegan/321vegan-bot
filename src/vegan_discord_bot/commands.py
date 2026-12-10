@@ -19,6 +19,18 @@ from vegan_discord_bot.views import ValidationConfirmationView
 log = logging.getLogger(__name__)
 
 
+async def raison_autocomplete(
+    interaction: discord.Interaction,
+    current: str,
+) -> list[app_commands.Choice[str]]:
+    query = current.strip().casefold()
+    return [
+        app_commands.Choice(name=reason.value, value=reason.value)
+        for reason in NonVeganReason
+        if query in reason.value.casefold()
+    ]
+
+
 def brand_response_embed(capture: discord.Attachment) -> discord.Embed:
     embed = discord.Embed(title="Capture de la réponse de la marque")
     embed.set_image(url=capture.url)
@@ -43,34 +55,32 @@ class ProductValidationCommands(commands.Cog):
         ean="Code EAN du produit",
         resultat="Résultat de la validation",
         capture="Capture d’écran de la réponse de la marque (obligatoire)",
-        raison="Raison requise uniquement pour un résultat non-vegan",
+        raison=(
+            "Raison requise uniquement pour un résultat non-vegan "
+            "(suggestions en autocomplétion, texte libre accepté)"
+        ),
     )
     @app_commands.choices(
         resultat=[
             app_commands.Choice(name="vegan", value="VEGAN"),
             app_commands.Choice(name="non-vegan", value="NON_VEGAN"),
         ],
-        raison=[
-            app_commands.Choice(name=reason.value, value=reason.value)
-            for reason in NonVeganReason
-        ],
     )
+    @app_commands.autocomplete(raison=raison_autocomplete)
     async def validate_product(
         self,
         interaction: discord.Interaction,
         ean: str,
         resultat: app_commands.Choice[str],
         capture: discord.Attachment,
-        raison: app_commands.Choice[str] | None = None,
+        raison: str | None = None,
     ) -> None:
         await self.handle_validate_product(
             interaction,
             ean=ean,
             proposed_status=ProductStatus(resultat.value),
             capture=capture,
-            non_vegan_reason=(
-                NonVeganReason(raison.value) if raison is not None else None
-            ),
+            non_vegan_reason=(raison or "").strip() or None,
         )
 
     async def handle_validate_product(
@@ -80,7 +90,7 @@ class ProductValidationCommands(commands.Cog):
         ean: str,
         proposed_status: ProductStatus,
         capture: discord.Attachment,
-        non_vegan_reason: NonVeganReason | None = None,
+        non_vegan_reason: str | None = None,
     ) -> None:
         denial = authorization_error(
             channel_id=interaction.channel_id,
